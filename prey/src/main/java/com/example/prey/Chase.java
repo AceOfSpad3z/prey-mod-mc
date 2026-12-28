@@ -238,4 +238,164 @@ class Chase {
 
         if (judged >= BEATS.length || ticks < BEATS[judged] + 5) return;
         double side = player.getX() - x; // facing +Z, so left is +X
-        boolean hit = switch (move(
+        boolean hit = switch (move(judged++)) {
+            case LEFT -> side > 1.5;
+            case RIGHT -> side < -1.5;
+            case MIDDLE -> Math.abs(side) <= 1.5;
+            case JUMP -> ticks - lastJump <= 14;
+        };
+
+        if (hit) {
+            combo++;
+            gap = Math.min(11, gap + 1.0);
+            player.playNotifySound(SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 0.6f, 1.4f);
+        } else {
+            combo = 0;
+            gap -= 2.5;
+            player.playNotifySound(SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.HOSTILE, 0.8f, 0.6f);
+        }
+    }
+
+    private Move move(int beat) { return CHART[beat % CHART.length]; }
+
+    private void breakdown() {
+        phase = Phase.BREAKDOWN;
+        ticks = 0;
+        PreyHudClient.ACTIVE = false;
+        player.playNotifySound(SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 1, 0.6f);
+        say("§4[Starved] §o\"Wow, that bucket of bolts really needs a repair...\"");
+        title("§4§lHE IS COMING...", "§7\"I love that hedgehog!\"", 80);
+    }
+
+    private void hunger() {
+        phase = Phase.HUNGER;
+        ticks = 0;
+        checkpoint = player.getZ();
+        goal = checkpoint + 500;
+
+        for (int dz = 24; dz < 490; dz += 22) {
+            for (int len = 0; len < 2; len++) {
+                for (int dx = -4; dx <= 4; dx++) {
+                    level.setBlockAndUpdate(BlockPos.containing(x + dx, y, checkpoint + dz + len),
+                        Blocks.AIR.defaultBlockState());
+                }
+            }
+            if (dz % 44 == 24) {
+                int obsX = random.nextInt(3) - 1;
+                int center = obsX * 2;
+                level.setBlockAndUpdate(BlockPos.containing(x + center, y + 1, checkpoint + dz + 10), Blocks.MAGMA_BLOCK.defaultBlockState());
+                level.setBlockAndUpdate(BlockPos.containing(x + center, y + 2, checkpoint + dz + 10), Blocks.REDSTONE_BLOCK.defaultBlockState());
+            }
+        }
+        startHunger();
+    }
+
+    private void startHunger() {
+        ticks = 0;
+        hunter.discard();
+        hunter = spawn(7302, checkpoint - 12, 4f);
+        say("§4[Starved] §c\"FIGHT OR FLIGHT! RUN!\"");
+        title("§4§lRUN!", "§eDodge the gaps & magma!", 30);
+    }
+
+    private void win() {
+        PreyHudClient.ACTIVE = false;
+        player.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 1.0f, 1.0f);
+        title("§e§lYOU ESCAPED!", "§aStardust Speedway Cleared!", 80);
+        say("§e★ Victory! §aYou outran Starved and Furnace! Reward added to inventory.");
+        player.getInventory().add(new ItemStack(Items.EMERALD, 7));
+        player.getInventory().add(new ItemStack(Items.GOLDEN_APPLE, 3));
+    }
+
+    private void caught() {
+        player.playNotifySound(SoundEvents.GENERIC_EAT, SoundSource.HOSTILE, 1, 0.5f);
+        title("§4§lCAUGHT!", "", 30);
+        if (phase == Phase.HUNGER) {
+            moveTo(checkpoint);
+            startHunger();
+        } else {
+            phase = Phase.RHYTHM;
+            ticks = 0;
+            gap = 10;
+            ringCount = 5;
+            combo = 0;
+            cue = judged = 0;
+            lastJump = -100;
+            PreyHudClient.ACTIVE = true;
+            PreyHudClient.CURRENT_TICK = 0;
+            moveTo(startZ);
+            follow(startZ - gap);
+            player.connection.send(new ClientboundStopSoundPacket(SONG, SoundSource.RECORDS));
+            playSong();
+        }
+    }
+
+    // A flat sprite that always turns to face the player (keeps your working Furnace & Starved sprites)
+    private Entity spawn(int model, double z, float size) {
+        String nbt = "{id:'minecraft:item_display',billboard:'vertical',teleport_duration:2,"
+            + "item:{id:'minecraft:paper',count:1,components:{'minecraft:custom_model_data':" + model + "}},"
+            + "transformation:{translation:[0f," + size / 2 + "f,0f],scale:[" + size + "f," + size + "f," + size + "f],"
+            + "left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}";
+        Entity sprite;
+        try {
+            sprite = EntityType.loadEntityRecursive(TagParser.parseTag(nbt), level, e -> e);
+        } catch (CommandSyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+        sprite.moveTo(x, y + 1, z, 0, 0);
+        level.addFreshEntity(sprite);
+        hunterZ = z;
+        return sprite;
+    }
+
+    private Entity spawnRingSprite(double rx, double rz) {
+        String nbt = "{id:'minecraft:item_display',billboard:'vertical',"
+            + "item:{id:'minecraft:gold_nugget',count:1},"
+            + "transformation:{translation:[0f,0.9f,0f],scale:[1.1f,1.1f,1.1f],"
+            + "left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}";
+        Entity sprite;
+        try {
+            sprite = EntityType.loadEntityRecursive(TagParser.parseTag(nbt), level, e -> e);
+        } catch (CommandSyntaxException e) {
+            throw new IllegalStateException(e);
+        }
+        sprite.moveTo(rx, y + 1, rz, 0, 0);
+        level.addFreshEntity(sprite);
+        return sprite;
+    }
+
+    private void follow(double z) {
+        hunterZ = z;
+        hunter.teleportTo(x, y + 1, z);
+        if (phase == Phase.RHYTHM)
+            level.sendParticles(ParticleTypes.FLAME, x, y + 2.5, z + 0.8, 5, 0.3, 0.3, 0.1, 0.01);
+        else
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, y + 2.5, z + 0.8, 6, 0.4, 0.4, 0.1, 0.02);
+    }
+
+    private void moveTo(double z) { player.teleportTo(level, x, y + 1, z, 0, 0); }
+
+    private void playSong() {
+        player.playNotifySound(SoundEvent.createVariableRangeEvent(SONG), SoundSource.RECORDS, 1, 1);
+    }
+
+    private void say(String text) {
+        player.sendSystemMessage(Component.literal(text));
+    }
+
+    private void title(String big, String small, int stay) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(0, stay, 4));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(small)));
+        player.connection.send(new ClientboundSetTitleTextPacket(Component.literal(big)));
+    }
+
+    void end() {
+        PreyHudClient.ACTIVE = false;
+        hunter.discard();
+        for (RingMarker rm : ringsList) {
+            if (!rm.entity.isRemoved()) rm.entity.discard();
+        }
+        ringsList.clear();
+        player.connection.send(new ClientboundStopSoundPacket(SONG, SoundSource.RECORDS));
+    }
+}
