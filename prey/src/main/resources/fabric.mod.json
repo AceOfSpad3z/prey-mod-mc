@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "prey",
+  "version": "${version}",
+  "name": "Prey Chase (fan project)",
+  "description": "Unofficial personal fan mod. Not affiliated with the Vs. Sonic.exe team or SEGA. Prey arrangement by Dumbie.",
+  "environment": "*",
+  "entrypoints": { "main": ["com.example.prey.PreyMod"] },
+  "depends": { "minecraft": "~1.21.1", "java": ">=21", "fabric-api": "*", "fabricloader": "*" }
+}
