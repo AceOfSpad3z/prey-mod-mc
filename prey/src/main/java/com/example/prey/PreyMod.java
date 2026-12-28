@@ -1,3 +1,4 @@
+Java
 package com.example.prey;
 
 import net.fabricmc.api.ModInitializer;
@@ -12,6 +13,8 @@ public class PreyMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        ModItems.init();
+
         CommandRegistrationCallback.EVENT.register((dispatcher, access, env) -> {
             dispatcher.register(Commands.literal("prey").executes(ctx -> {
                 stop();
@@ -23,9 +26,14 @@ public class PreyMod implements ModInitializer {
                 return 1;
             }));
         });
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (var p : server.getPlayerList().getPlayers()) {
+                ModItems.tickPlayer(p, server.getTickCount());
+            }
             if (chase != null && !chase.tick()) stop();
         });
+
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> stop());
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> stop());
     }
@@ -34,4 +42,3 @@ public class PreyMod implements ModInitializer {
         if (chase != null) chase.end();
         chase = null;
     }
-}
