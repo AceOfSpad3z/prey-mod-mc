@@ -1,4 +1,3 @@
-Java
 package com.example.prey;
 
 import net.fabricmc.api.ModInitializer;
@@ -42,3 +41,4 @@ public class PreyMod implements ModInitializer {
         if (chase != null) chase.end();
         chase = null;
     }
+}
